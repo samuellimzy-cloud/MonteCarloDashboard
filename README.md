@@ -40,6 +40,55 @@ It combines historical portfolio analysis with Monte Carlo simulation to investi
 - Mean and median Maximum Drawdown (MDD).
 - Probability of experiencing a drawdown of at least 20%.
 
+## Simulation Visualisations
+
+### Sample Portfolio Composition
+
+The following visualisations were generated using a diversified, long-only equity portfolio comprising 10 stocks across different sectors.
+
+The portfolio was constructed to explore how sector diversification and asset correlations influence simulated portfolio returns and downside risk.
+
+| Ticker | Company | Sector | Shares |
+|---|---|---|---:|
+| MSFT | Microsoft | Technology | 6 |
+| JNJ | Johnson & Johnson | Healthcare | 12 |
+| PG | Procter & Gamble | Consumer Staples | 20 |
+| NEE | NextEra Energy | Utilities | 40 |
+| XOM | Exxon Mobil | Energy | 18 |
+| JPM | JPMorgan Chase | Financials | 10 |
+| CAT | Caterpillar | Industrials | 5 |
+| LMT | Lockheed Martin | Aerospace & Defence | 5 |
+| O | Realty Income | Real Estate / REIT | 55 |
+| MCD | McDonald's | Consumer Discretionary | 13 |
+
+**Portfolio construction:** Initial allocation weights are determined by multiplying the number of shares held by the latest available closing price of each stock. As a result, portfolio weights may vary depending on the date of data retrieval.
+
+**Simulation configuration:**
+- Sample Start: 2023-10-30
+- Sample End: 2026-10-29
+- Trading Observations: 752
+- Historical estimation window: 3 years
+- Simulation horizon: 252 trading days
+- Monte Carlo iterations: 5,000
+- Return model: Multivariate Gaussian daily log returns using Cholesky decomposition
+- Rebalancing: None (buy-and-hold)
+
+*This sample portfolio is intended to demonstrate diversification across equity sectors. It is not a traditional multi-asset All Weather portfolio.*
+
+### Monte Carlo Portfolio Paths
+
+The chart below illustrates 5,000 simulated portfolio trajectories over 252 trading days, alongside the mean simulated portfolio value.
+
+![Monte Carlo Simulation Paths](images/simulation_paths.png)
+
+### Terminal Return Distribution
+
+The histogram illustrates the distribution of terminal portfolio returns across 5,000 simulations, providing a visual representation of potential gains, losses and tail outcomes.
+
+![Terminal Return Distribution](images/terminal_distribution.png)
+
+**Note:** Results are conditional on the model's historical drift and covariance estimates. Simulated outcomes are illustrative and should not be interpreted as forecasts of future investment performance.
+
 ## 3. Mathematical Methodology
 
 Historical daily log returns are estimated from aligned equity price observations.
