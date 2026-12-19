@@ -1,172 +1,159 @@
-# Monte Carlo Portfolio Risk Simulation — V1
+# Monte Carlo Portfolio Risk Simulation — v1.5
 
-A Python-based Monte Carlo simulation framework for analysing equity portfolio risk using historical return distributions, Cholesky decomposition and correlated stochastic price processes.
+A modular Python toolkit for portfolio construction, Monte Carlo risk analysis and constrained mean–variance optimization. Originally built to analyse the downside risk of buy-and-hold equity portfolios, v1.5 extends the simulation into a decision-support tool for evaluating capital allocation over a finite investment horizon.
 
-The project aims to quantify potential portfolio outcomes, identify sources of portfolio volatility, and estimate downside risk through thousands of simulated market scenarios.
+## Applied use case: SGX–Fullerton Student Investment Challenge
 
-## 1. Project Overview
+The simulator was used during the December 2026–January 2027 trading challenge to evaluate a Singapore equity portfolio and assess the trade-off between expected return and downside risk over a short competition horizon (38 trading days at the initial modelling stage).
 
-This project simulates the future value of a user-defined equity portfolio over a 252-trading-day horizon.
+### Initial investment thesis: a defensive portfolio
 
-It combines historical portfolio analysis with Monte Carlo simulation to investigate:
+The initial strategy prioritised **capital preservation and risk-adjusted returns** over maximising raw upside. The idea was to begin with diversified Singapore-listed businesses across defensive sectors such as healthcare, telecommunications, infrastructure and selected REITs, retaining uninvested cash for flexibility. Relatively resilient businesses and less-than-perfect correlations could help limit portfolio volatility, although no sector is inherently immune to losses.
 
-- How individual stock holdings contribute to overall portfolio volatility.
-- How correlations influence simulated portfolio outcomes.
-- The distribution of potential terminal portfolio values and returns.
-- The probability and magnitude of portfolio losses and drawdowns.
+The simulator translated this qualitative thesis into quantitative questions:
 
-## 2. Key Features
+- What was the distribution of possible holding-period returns, and how likely was a loss?
+- How large could adverse outcomes and intra-period drawdowns be?
+- Which holdings contributed disproportionately to portfolio volatility?
+- How did the current allocation compare with an equal-weight alternative?
 
-**Historical portfolio analytics**
-- Portfolio allocation based on stock quantities and latest closing prices.
-- Annualised historical returns and volatility.
-- Historical portfolio Sharpe ratio.
-- Correlation and covariance estimation.
-- Marginal Risk Contribution (MRC) and Component Risk Contribution (CRC).
+The model was configured using a one-year historical estimation window and the remaining competition trading days, rather than treating the short competition horizon as a full year. The initial risk-free benchmark was 2.09% annualized, scaled to approximately 0.315% over 38 trading days. Actual idle cash was modelled separately, using its credited rate (zero if none).
 
-**Monte Carlo simulation**
-- Multivariate lognormal stock-return model.
-- Cholesky decomposition for generating correlated random shocks.
-- 5,000 simulations over 252 trading days by default.
-- Buy-and-hold portfolio simulation without daily rebalancing.
-- Visualisation of simulated portfolio paths and terminal return distributions.
+Illustrative output from a 38-day development run:
 
-**Risk metrics**
-- Expected and median terminal returns.
-- Standard deviation of terminal returns.
-- Probability of terminal loss.
-- 95% Value at Risk (VaR).
-- 95% Expected Shortfall (ES).
-- Mean and median Maximum Drawdown (MDD).
-- Probability of experiencing a drawdown of at least 20%.
+| Equity portfolio | Model-implied expected return | Model-implied terminal volatility |
+|---|---:|---:|
+| Current allocation | 2.28% | 5.58% |
+| Equal-weight comparison | 2.22% | 5.27% |
 
-## Simulation Visualisations
+These historical development estimates are not realized competition results or a claim of outperformance. They show why it is useful to assess return and risk jointly: the marginal expected return of the current portfolio came with higher estimated volatility.
 
-### Sample Portfolio Composition
+### Efficient frontier: checking capital allocation
 
-The following visualisations were generated using a diversified, long-only equity portfolio comprising 10 stocks across different sectors.
+The next step was to ask whether the initial weights were **mean–variance efficient** under the model and allocation constraints. Instead of treating the Monte Carlo simulation solely as a risk report, v1.5 retains every stock's simulated terminal return in every scenario. Those common scenarios allow alternative buy-and-hold weights to be compared using the same estimated joint return distribution.
 
-The portfolio was constructed to explore how sector diversification and asset correlations influence simulated portfolio returns and downside risk.
+The workflow:
 
-| Ticker | Company | Sector | Shares |
-|---|---|---|---:|
-| MSFT | Microsoft | Technology | 6 |
-| JNJ | Johnson & Johnson | Healthcare | 12 |
-| PG | Procter & Gamble | Consumer Staples | 20 |
-| NEE | NextEra Energy | Utilities | 40 |
-| XOM | Exxon Mobil | Energy | 18 |
-| JPM | JPMorgan Chase | Financials | 10 |
-| CAT | Caterpillar | Industrials | 5 |
-| LMT | Lockheed Martin | Aerospace & Defence | 5 |
-| O | Realty Income | Real Estate / REIT | 55 |
-| MCD | McDonald's | Consumer Discretionary | 13 |
+1. Calculate the simulated holding-period mean return vector and covariance matrix from the individual stock terminal returns.
+2. Compute the minimum-variance portfolio under long-only, fully invested equity-sleeve bounds (including a 10% per-stock equity-sleeve cap in the challenge analysis).
+3. Construct the efficient frontier by minimizing variance at a sequence of feasible target expected returns using SciPy's SLSQP optimizer.
+4. Compare the existing equity allocation with the equal-weight and minimum-variance portfolios, and solve for the lowest-variance allocation meeting the current portfolio's expected return. A lower-volatility solution would indicate room for improvement **conditional on the model**.
+5. Overlay a theoretical capital allocation line and identify the highest-Sharpe frontier grid point. Print the candidate weights and differences from existing holdings to support reallocation decisions.
 
-**Portfolio construction:** Initial allocation weights are determined by multiplying the number of shares held by the latest available closing price of each stock. As a result, portfolio weights may vary depending on the date of data retrieval.
+The portfolio's cash balance was then incorporated into the simulated whole-account paths and plotted separately from the equity-only frontier. The optimizer's equity-sleeve cap should not be confused with a cap on total account capital; if a competition rule uses total account value, the constraint must be adapted accordingly. Similarly, the theoretical risk-free line is not a statement about what idle competition cash actually earns.
 
-**Simulation configuration:**
-- Sample Start: 2023-10-30
-- Sample End: 2026-10-29
-- Trading Observations: 752
-- Historical estimation window: 3 years
-- Simulation horizon: 252 trading days
-- Monte Carlo iterations: 5,000
-- Return model: Multivariate Gaussian daily log returns using Cholesky decomposition
-- Rebalancing: None (buy-and-hold)
+This analysis was a check on the allocation, not an automatic trading signal. Market catalysts, rate sensitivity, liquidity, transaction costs and the limitations of historical estimates still matter. No exact live position sizes are required to demonstrate the workflow.
 
-*This sample portfolio is intended to demonstrate diversification across equity sectors. It is not a traditional multi-asset All Weather portfolio.*
+## What's new in v1.5
 
-### Monte Carlo Portfolio Paths
+- Modular data retrieval, scenario generation, risk reporting and optimization.
+- Configurable simulation horizon, dated historical lookback and risk-free benchmark.
+- 10,000 reproducible simulations by default (random seed 42).
+- Per-asset terminal-return scenarios for consistent portfolio comparisons.
+- Constrained efficient frontier, minimum variance, target-return allocation, highest-Sharpe grid point and capital allocation line.
+- Whole-account simulation with idle cash and separate cash return assumptions.
+- Board-lot-aware share allocation helper with residual cash calculation.
+- Offline numerical tests and analytical simulation validation.
 
-The chart below illustrates 5,000 simulated portfolio trajectories over 252 trading days, alongside the mean simulated portfolio value.
+## Methodology
 
-![Monte Carlo Simulation Paths](images/simulation_paths.png)
+### Historical estimation and Monte Carlo
 
-### Terminal Return Distribution
+Historical adjusted daily prices are aligned across the selected tickers. Daily log returns estimate the mean vector and covariance matrix; unadjusted closing prices determine initial position values.
 
-The histogram illustrates the distribution of terminal portfolio returns across 5,000 simulations, providing a visual representation of potential gains, losses and tail outcomes.
+Each simulated day follows:
 
-![Terminal Return Distribution](images/terminal_distribution.png)
+`r_t = μ + L z_t,   LLᵀ = Σ,   z_t ~ N(0, I)`
 
-**Note:** Results are conditional on the model's historical drift and covariance estimates. Simulated outcomes are illustrative and should not be interpreted as forecasts of future investment performance.
+where μ is the daily mean log-return vector, Σ is the daily log-return covariance and L is its Cholesky factor. Individual holdings evolve by multiplying by exp(r_t). Daily shocks are independent over time but correlated across assets. Positions are held without daily rebalancing.
 
-## 3. Mathematical Methodology
+Terminal asset returns form an iterations-by-assets matrix R. For equity weights w, scenario portfolio returns are Rw. The simulated mean and standard deviation of those returns are used for the frontier; they are **holding-period** quantities, not annualized daily estimates.
 
-Historical daily log returns are estimated from aligned equity price observations.
+### Constrained portfolio optimization
 
-The simulated return vector follows:
+Given the scenario mean vector m and covariance C, the program solves:
 
-**rₜ = μ + LZₜ**
+```text
+minimize    wᵀ C w
+subject to  sum(w) = 1
+            minimum_weight <= w_i <= maximum_weight
+            wᵀ m >= target_return   (optional)
+```
 
-Where:
+The target is a minimum required expected return. If it lies below the minimum-variance portfolio's return, the optimum can exceed it; if it exceeds the feasible maximum, it cannot be met. The capital allocation line uses the highest estimated Sharpe ratio among a finite frontier grid, not an exact continuous tangency optimization. The Sharpe benchmark is scaled to the same horizon as the simulated returns.
 
-- **μ** represents the historical mean daily log-return vector.
-- **Zₜ** is a vector of independent standard normal random shocks.
-- **L** is the Cholesky factor of the daily log-return covariance matrix.
-- **LLᵀ = Σ** ensures that the transformed shocks have the specified covariance structure.
+### Risk metrics
 
-Each stock holding is updated by compounding its simulated daily log returns.
+- Historical horizon-scaled returns, volatility, Sharpe ratio, marginal and component risk contributions.
+- Mean and median terminal return, terminal volatility and probability of loss.
+- 95% VaR (loss threshold, floored at zero) and expected shortfall (negative average of the worst 5% of returns).
+- Mean and median maximum drawdown, probability of at least a 20% drawdown, and probability of at least a 20% terminal loss.
+- Whole-account simulated Sharpe ratio and account allocation.
 
-The portfolio is treated as buy-and-hold: individual holding values evolve through time, with portfolio weights drifting naturally rather than being rebalanced daily.
+### Validation
 
-## 4. Model Validation
+The implementation compares simulated daily shock covariance and mean log returns against their inputs, checks the portfolio path against the weighted per-asset scenario returns, and compares the Monte Carlo average terminal value with its analytical benchmark:
 
-The simulation was tested against its underlying mathematical assumptions using three validation approaches.
+`E[V(T)] = Σ_i V_i(0) exp(T (μ_i + 0.5 σ_i²))`
 
-| Validation test | Example result |
+These checks establish numerical consistency, not predictive accuracy.
+
+## Visual examples
+
+The following figures were generated for the original v1 demonstration (5,000 simulations, 252 trading days, diversified US equities). They are retained to illustrate the simulation outputs, not the challenge portfolio.
+
+![Simulated portfolio paths](images/simulation_paths.png)
+
+![Terminal return distribution](images/terminal_distribution.png)
+
+v1.5 additionally plots the constrained efficient frontier with current, equal-weight, minimum-variance, target-return and highest-Sharpe points, and the whole-account position including cash.
+
+## Installation and usage
+
+```bash
+git clone https://github.com/samuellimzy-cloud/MonteCarloDashboard.git
+cd MonteCarloDashboard
+python -m pip install -r requirements.txt
+python main.py
+```
+
+The public example uses the original diversified US equity holdings, a 38-day horizon, a 20% equity-sleeve cap and an illustrative risk-free rate. Edit the settings and `stock_list` in `main.py`, then enter the uninvested cash when prompted. Use a consistent quote currency throughout. Set `LOOKBACK_DT` for an as-of-date analysis or leave it blank for recent data. Choose feasible weight bounds: number of assets × minimum weight must be at most 1, and number of assets × cap must be at least 1.
+
+To size positions by allocation percentage and board lot, edit the illustrative inputs in `allocate_shares.py` and run:
+
+```bash
+python allocate_shares.py           # illustrative prices
+python allocate_shares.py --latest  # recent common unadjusted closes
+python -m unittest discover -s tests -v
+```
+
+Yahoo Finance access is required to retrieve market data for the main program and the optional latest-price allocation mode. The numerical tests use fixed synthetic inputs and do not require market data.
+
+## Project structure
+
+| File | Purpose |
 |---|---|
-| Simulated versus target covariance | 0.59% relative Frobenius error |
-| Simulated daily mean log returns | Consistent with expected sampling variation |
-| Simulated versus analytical expected terminal value | 0.07% relative error |
-| Terminal-value standardised error | −0.42 |
+| `main.py` | Public simulation and optimization workflow |
+| `portfolio.py` | Historical price retrieval and current market-value weights |
+| `simulation.py` | Correlated buy-and-hold paths, terminal asset scenarios and idle cash |
+| `analysis.py` | Historical metrics, risk reports and validation |
+| `efficient_frontier.py` | Mean–variance optimization and frontier/CAL plotting |
+| `allocate_shares.py` | Percentage-to-share conversion with board lots |
+| `tests/test_models.py` | Offline mathematical consistency checks |
 
-The analytical expected terminal portfolio value is calculated as:
+## Assumptions and limitations
 
-**E[Vₚ,ₜ] = Σᵢ Vᵢ,₀ × exp(T(μᵢ + ½σᵢ²))**
+- Historical drift and covariance are estimates; sampling error and structural changes may substantially affect outcomes.
+- Gaussian daily log returns, constant covariance and independent daily shocks exclude volatility clustering, fat tails and regime shifts.
+- Adjusted historical prices are used for return estimation; explicit dividend cash flows, taxes, transaction costs, market impact, FX and liquidity are not separately modelled.
+- Optimization uses a fixed universe, long-only weights, no turnover penalty, and continuous allocations. Board-lot sizing is a separate step, so rounded holdings may deviate from the optimized weights.
+- Equity-only frontier results are not directly comparable with whole-account allocations unless cash and its return are handled consistently.
+- Current prices and Yahoo data can change. This is a research and educational model, not a guarantee of future performance.
 
-This provides an independent benchmark against which the average Monte Carlo terminal portfolio value can be compared.
+## Next steps: v2
 
-*Validation figures are from a representative development run and may change when historical market data or portfolio holdings change.*
+Extend the modular architecture to support AR/MA/ARMA return processes, volatility dynamics such as GARCH, regime-switching models, alternative estimation methods, and an interactive dashboard. Compare models using out-of-sample evaluation rather than assuming greater complexity improves predictive accuracy.
 
-These tests support the numerical consistency of the implementation. They do not establish predictive accuracy.
+---
 
-## 5. Installation and Usage
-
-1. Download or clone this repository.
-2. Install the required Python packages using `pip install -r requirements.txt`.
-3. Open `main.py` and modify the `stock_list` dictionary to specify stock tickers and share quantities.
-4. Adjust simulation settings, historical lookback period, or risk-free rate if required.
-5. Run `python main.py`.
-
-An internet connection is required to retrieve market data through Yahoo Finance.
-
-The program displays historical portfolio statistics, Monte Carlo risk metrics, simulation paths and terminal return distributions.
-
-## 6. Assumptions and Limitations
-
-The V1 model operates under several simplifying assumptions:
-
-- Historical mean log returns are used as estimates of future drift.
-- The covariance matrix remains constant throughout the simulated horizon.
-- Daily log returns follow a multivariate normal distribution.
-- Daily shocks are independent across time.
-- Holdings are not rebalanced during simulation.
-- Transaction costs, taxes, slippage and portfolio cash flows are excluded.
-- All securities must have sufficient overlapping historical price observations.
-
-Consequently, the simulation may underestimate risks associated with structural breaks, volatility clustering, extreme market events and abrupt changes in asset correlations.
-
-The results are model-implied scenarios, not reliable forecasts of future investment performance.
-
-## 7. Future Development
-
-Potential V2 extensions include:
-
-- Modular simulation architecture supporting multiple return-generation models.
-- Autoregressive and moving-average time-series models.
-- Regime-switching and Markov-based processes.
-- Alternative drift and covariance estimation methods.
-- Interactive Streamlit portfolio risk dashboard.
-
-## Disclaimer
-
-This project was developed for educational and quantitative research purposes. It does not constitute financial or investment advice.
+Developed by Samuel Lim for quantitative finance research and portfolio risk analysis. This project is for educational purposes and does not constitute investment advice.

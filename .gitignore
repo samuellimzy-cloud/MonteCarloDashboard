@@ -191,3 +191,5 @@ validation_inputs.npz
 
 # Environment variables and secrets
 .env
+
+/competition_local.py
