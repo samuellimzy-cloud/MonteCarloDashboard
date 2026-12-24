@@ -3,6 +3,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 
+from diagnostics import distribution_diagnostics
 from portfolio import download_closes
 
 
@@ -74,6 +75,12 @@ def historical_statistics(portfolio, lookback, trading_days, rf_horizon, *, look
     }))
     print(f"Sharpe Ratio: {sharpe_pf:.2f}, assuming risk free rate of {rf_horizon:.2%}\n"
           f"Portfolio Volatility: {portfolio_vol:.2%}")
+
+    diagnostics = distribution_diagnostics(log_returns)
+
+    print("\n=============== DISTRIBUTIONAL DIAGNOSTICS =================")
+    print(diagnostics.round(4).to_string())
+
     return mean_log_returns, log_returns.cov()
 
 
