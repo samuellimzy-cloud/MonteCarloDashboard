@@ -7,7 +7,8 @@ import numpy as np
 import pandas as pd
 
 from allocate_shares import allocate_shares
-from efficient_frontier import build_frontier, minimum_variance_weights, portfolio_stats
+from efficient_frontier import (build_frontier, minimum_variance_weights,
+                                optimize_portfolio, portfolio_stats)
 from simulation import idle_cash, simulate_paths
 
 
@@ -44,6 +45,32 @@ class ModelTests(unittest.TestCase):
         self.assertGreaterEqual(portfolio_stats(scenarios, targeted)[0], target - 1e-8)
         with self.assertRaises(ValueError):
             minimum_variance_weights(scenarios, cap=.6, target_return=1)
+
+    def test_optimization_matches_frontier(self):
+        rng = np.random.default_rng(15)
+        scenarios = pd.DataFrame(rng.normal([.01, .03, .05], .06, (500, 3)), columns=list("ABC"))
+        current = pd.Series({"C": .5, "A": .2, "B": .3})
+        result = optimize_portfolio(scenarios, current, .005, cap=.6, min_weight=.05)
+        frontier = result["frontier"]
+        ratios = (frontier.expected_return - .005) / frontier.volatility
+        best = result["tangency"]
+        self.assertAlmostEqual(best["sharpe_ratio"], ratios.max())
+        np.testing.assert_allclose(portfolio_stats(scenarios, best["weights"]),
+                                   frontier.loc[ratios.idxmax()].values)
+        self.assertAlmostEqual(result["current"]["expected_return"], (scenarios @ current).mean())
+        self.assertGreaterEqual(result["target_return"]["expected_return"] + 1e-8,
+                                result["current"]["expected_return"])
+        for key in ("minimum_variance", "target_return", "tangency"):
+            weights = result[key]["weights"]
+            self.assertAlmostEqual(weights.sum(), 1)
+            self.assertTrue(weights.between(.05 - 1e-8, .6 + 1e-8).all())
+
+    def test_infeasible_target_keeps_other_portfolios(self):
+        scenarios = pd.DataFrame({"A": [.01, .02, .03], "B": [.05, .09, .07]})
+        result = optimize_portfolio(scenarios, pd.Series({"A": 0., "B": 1.}), 0., cap=.5)
+        self.assertIsNone(result["target_return"]["weights"])
+        self.assertIn("maximum feasible", result["target_return"]["error"])
+        np.testing.assert_allclose(result["tangency"]["weights"], [.5, .5])
 
     def test_lot_sizing(self):
         shares, cash = allocate_shares(1000, {"A": 45, "B": 40},

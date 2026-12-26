@@ -84,77 +84,83 @@ def historical_statistics(portfolio, lookback, trading_days, rf_horizon, *, look
     return mean_log_returns, log_returns.cov()
 
 
-def report_simulation(paths, trading_days, rf_horizon):
-    iterations = len(paths)
+def calculate_risk_metrics(paths, rf_horizon):
     assert np.isfinite(paths).all() and (paths > 0).all()
-    mean_path = paths.mean(axis=0)
-    plt.figure(figsize=(12, 6))
-
-    # Plot all simulated paths
-    plt.plot(paths[::10].T, color="grey", alpha=0.1, linewidth=0.5)  # Draw 1 in 10 paths for speed
-
-    # Plot mean portfolio value
-    plt.plot(mean_path, color="red", linewidth=2.5, label="Mean Portfolio Value")
-
-    # Initial portfolio value
-    plt.axhline(paths[0, 0], color="black", linestyle="--",
-                label="Initial Portfolio Value")
-
-    plt.title(f"Monte Carlo Portfolio Simulation ({iterations} Iterations)")
-    plt.xlabel("Trading Days")
-    plt.ylabel("Portfolio Value ($)")
-    plt.legend(loc="upper left")
-    plt.grid(alpha=0.2)
-    # plt.show()
-
-    path_returns = paths[:,-1]/paths[:,0] -1 #calculate simulated % returns
+    path_returns = paths[:, -1] / paths[:, 0] - 1
     path_mean = path_returns.mean()
     path_std = path_returns.std(ddof=1)
     path_median = np.median(path_returns)
 
-    plt.figure()
-    plt.hist(path_returns, bins=30)
-    plt.xlabel("Holding-period return")
-    plt.ylabel("Simulations")
-    # plt.show()
-
-    #========== Risk Metrics and MC simulation analysis ===================
     prob_loss = (path_returns < 0).mean()
-    print("\n=============== SIMULATION RESULTS =================")
-    print(f"{trading_days}-day Expected Return: {path_mean:.2%}")
-    print(f"Simulation Median: {path_median:.2%}")
-    print(f"{trading_days}-day Terminal Return Std: {path_std:.2%}")
-    print(f"Probability of Loss: {prob_loss:.2%}")
-
-    return_threshold_5 = np.percentile(path_returns, 5) #calculate the value at risk at 95% confidence level
-    var_95 = max(0, -return_threshold_5) #returns 0 if loss threshold is non positive
-    print(f"95% Value at Risk: {var_95:.2%}")
+    return_threshold_5 = np.percentile(path_returns, 5)  # calculate the value at risk at 95% confidence level
+    var_95 = max(0, -return_threshold_5)  # returns 0 if loss threshold is non positive
 
     # Expected shortfall: average of the worst 5% of terminal returns.
     # Use the unfloored return quantile, not the zero-floored VaR.
     tail_returns = path_returns[path_returns <= return_threshold_5]
     es_95 = -tail_returns.mean()  # Positive when the average tail return is a loss
-    print(f"95% Expected Shortfall: {es_95:.2%}")
 
-    #Expected Max Drawdown
-    running_peaks = np.maximum.accumulate(paths, axis=1) #axis=1 means check horizontally across the array (5000 rows,253 cols)
-    drawdowns = paths/running_peaks - 1
+    # Expected Max Drawdown
+    running_peaks = np.maximum.accumulate(paths, axis=1)
+    drawdowns = paths / running_peaks - 1
     paths_mdd = np.min(drawdowns, axis=1)
     mean_mdd = paths_mdd.mean()
     median_mdd = np.median(paths_mdd)
     prob_mdd_20 = (paths_mdd <= -0.20).mean()
-    prob_terminal_loss_20 = (path_returns <= -0.20).mean() #comparing MDD to total prob that returns <-20%
+    prob_terminal_loss_20 = (path_returns <= -0.20).mean()  # comparing MDD to total prob that returns <-20%
 
-    #Checks if MDD is between -100% and 0%
+    # Checks if MDD is between -100% and 0%
     assert ((paths_mdd >= -1) & (paths_mdd <= 0)).all(), "Invalid maximum drawdown"
+    sim_sharpe = (path_mean - rf_horizon) / path_std if path_std > 0 else np.nan
 
-    print(f"Mean Maximum Drawdown: {mean_mdd:.2%}")
-    print(f"Median Maximum Drawdown: {median_mdd:.2%}")
-    print(f"Probability of 20% Drawdown: {prob_mdd_20:.2%}")
-    print(f"Probability of 20% Terminal Loss: {prob_terminal_loss_20:.2%}")
+    return {
+        "mean_return": path_mean,
+        "volatility": path_std,
+        "median_return": path_median,
+        "prob_loss": prob_loss,
+        "var_95": var_95,
+        "es_95": es_95,
+        "mean_mdd": mean_mdd,
+        "median_mdd": median_mdd,
+        "prob_mdd_20": prob_mdd_20,
+        "prob_terminal_loss_20": prob_terminal_loss_20,
+        "sharpe_ratio": sim_sharpe
+    }
 
-    sim_sharpe = (path_returns.mean() - rf_horizon) / path_returns.std(ddof=1)
-    print(f"{trading_days}-day Sharpe Ratio: {sim_sharpe:.2f}")
+
+def report_simulation(metrics, trading_days, model_name):
+    """Print the whole-account risk metrics for one simulation model."""
+    print(f"\n=== {model_name} | {trading_days}-day simulation ===")
+    print(f"Mean return: {metrics['mean_return']:.2%}")
+    print(f"Median return: {metrics['median_return']:.2%}")
+    print(f"Volatility: {metrics['volatility']:.2%}")
+    print(f"Probability of loss: {metrics['prob_loss']:.2%}")
+    print(f"95% Value at Risk: {metrics['var_95']:.2%}")
+    print(f"95% Expected Shortfall: {metrics['es_95']:.2%}")
+    print(f"Mean maximum drawdown: {metrics['mean_mdd']:.2%}")
+    print(f"Median maximum drawdown: {metrics['median_mdd']:.2%}")
+    print(f"Probability of drawdown of at least 20%: {metrics['prob_mdd_20']:.2%}")
+    print(f"Probability of terminal loss of at least 20%: {metrics['prob_terminal_loss_20']:.2%}")
+    sharpe = metrics["sharpe_ratio"]
+    print(f"Sharpe ratio: {sharpe:.2f}" if np.isfinite(sharpe) else "Sharpe ratio: N/A")
+
+
+def plot_simulation(paths, model_name):
+    """Create both figures and let main() display them together."""
+    _, ax = plt.subplots(figsize=(12, 6))
+    ax.plot(paths[::10].T, color="grey", alpha=0.1, linewidth=0.5)
+    ax.plot(paths.mean(axis=0), color="red", linewidth=2.5, label="Mean portfolio value")
+    ax.axhline(paths[0, 0], color="black", linestyle="--", label="Initial portfolio value")
+    ax.set(title=f"{model_name} | {len(paths):,} simulations",
+           xlabel="Trading days", ylabel="Portfolio value ($)")
+    ax.legend(loc="upper left")
+    ax.grid(alpha=0.2)
+
+    path_returns = paths[:, -1] / paths[:, 0] - 1
+    _, ax = plt.subplots()
+    ax.hist(path_returns, bins=30)
+    ax.set(title=f"{model_name} | Terminal returns",
+           xlabel="Holding-period return", ylabel="Simulations")
 
 
 def validate_model(portfolio, mean_log_returns, log_cov_matrix, paths, trading_days):

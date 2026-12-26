@@ -2,9 +2,12 @@
 
 import numpy as np
 
+from distributions import NormalDistribution
+
 
 def simulate_paths(portfolio, mean_log_returns, log_cov_matrix,
-                   trading_days, iterations=10_000, seed=42):
+                   trading_days, iterations=10_000, seed=42,
+                   *, distribution=None):
     """Return (paths, terminal_returns) for the supplied equity positions.
 
     portfolio is a ticker-indexed DataFrame with a positive market_value
@@ -15,6 +18,11 @@ def simulate_paths(portfolio, mean_log_returns, log_cov_matrix,
     terminal_returns has shape (iterations, number of stocks). Its columns
     follow log_cov_matrix.index. Returns are simple holding-period returns.
     """
+
+    #Random shocks follow normdist by default
+    if distribution is None:
+        distribution = NormalDistribution()
+
     tickers = log_cov_matrix.index
     for labels in (portfolio.index, mean_log_returns.index, log_cov_matrix.columns):
         if not labels.is_unique or not tickers.is_unique or set(labels) != set(tickers):
@@ -42,7 +50,7 @@ def simulate_paths(portfolio, mean_log_returns, log_cov_matrix,
     for sim in range(iterations):
         sim_values = initial_values.copy()
         for day in range(1, trading_days + 1):
-            Z = rng.standard_normal(size=(n_stocks, 1))
+            Z = distribution.generate(rng,n_stocks)
             sim_log_returns = mu + L @ Z
             sim_returns = np.expm1(sim_log_returns).ravel()
             sim_values *= 1 + sim_returns
